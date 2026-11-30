@@ -1574,6 +1574,7 @@ function demandes_pour_malik(string $etat, bool $sans_test = false): array
 
 
 
+
 function comptes_pour_malik(): array
 {
     $nombres = [];
@@ -1592,6 +1593,10 @@ function comptes_pour_malik(): array
             'entreprise' => $c['entreprise'], 'telephone' => $c['telephone'], 'cp' => $c['cp'], 'ville' => $c['ville'],
             'cree_le' => $c['cree_le'], 'vu_le' => $c['vu_le'], 'ferme_le' => $c['archive_le'], 'test' => est_test($c),
             'manque' => $ferme ? [] : manques($c), 'piece' => (bool) $p, 'piece_expiration' => (string) ($p['expiration'] ?? ''),
+
+
+            'piece_detail' => $p && !$ferme ? ['type' => $p['type'], 'numero' => $p['numero'], 'expiration' => $p['expiration'],
+                'recto' => (bool) $p['recto'], 'verso' => (bool) $p['verso'], 'depose_le' => $p['depose_le'] ?? null] : null,
             'rib' => (bool) $c['rib'],
             'demandes' => (int) ($n['n'] ?? 0), 'ventes' => (int) ($n['payees'] ?? 0), 'derniere_demande' => $n['derniere'] ?? null,
             'vendues' => (int) ($n['vendues'] ?? 0),
