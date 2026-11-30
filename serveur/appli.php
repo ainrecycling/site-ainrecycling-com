@@ -47,6 +47,11 @@ try {
             repondre(['envoi' => $e]);
 
 
+
+        case 'GET comptes':
+            repondre(comptes_pour_appli());
+
+
         case 'POST compte':
             $b = corps_json() ?? [];
             $c = lire_compte((string) ($b['compte'] ?? ''));

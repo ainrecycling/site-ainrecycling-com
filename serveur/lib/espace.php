@@ -1606,6 +1606,24 @@ function comptes_pour_malik(): array
 }
 
 
+
+
+
+
+function comptes_pour_appli(): array
+{
+    $complets = [];
+    $existants = [];
+    foreach (bd()->query('SELECT * FROM espace_comptes ORDER BY cree_le ASC')->fetchAll() as $l) {
+        $c = compte_depuis_ligne($l);
+        $existants[] = $c['id'];
+        if ($c['archive_le'] || est_test($c) || manques($c)) continue;
+        $complets[] = client_pour_malik($c);
+    }
+    return ['comptes' => $complets, 'existants' => $existants];
+}
+
+
 function marquer_test(string $id, bool $oui): bool
 {
     if (!lire_compte($id)) return false;
