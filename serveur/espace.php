@@ -230,6 +230,9 @@ try {
 
             $transport = ($b['transport'] ?? '') === 'vendeur' ? 'vendeur' : 'offert';
             if ($transport === 'offert' && trop_leger($colis)) refus('min_etiquette');
+
+
+            if ($transport === 'offert' && !numero_international((string) $c['telephone'])) refus('telephone_etiquette');
             $prix = prix_site();
             $e = [
                 'id' => uuid(), 'reference' => reference_envoi(), 'compte' => $c['id'], 'cree_le' => iso(), 'colis' => $colis,

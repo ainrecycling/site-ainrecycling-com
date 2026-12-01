@@ -275,6 +275,7 @@
 <label><input type="radio" name="paiement" value="Chèque"><span>Cheque</span></label>
 </div>
 </div>
+<p class="encart" data-sans-tel hidden>To receive our prepaid label, add your phone number in <a href="#profil">My profile</a>: the carrier requires it.</p>
 <p class="encart" data-sans-rib hidden>To be paid by bank transfer, first save your bank details in <a href="#profil">My profile</a>.</p>
 <div class="champ"><label for="x-message">Message <span class="facultatif">(optional)</span></label><textarea id="x-message" name="message" rows="3"></textarea></div>
 <div class="pas-boutons"><button type="button" class="btn btn-contour" data-pas-retour>Back</button>
@@ -354,7 +355,7 @@
 <div class="champ"><label for="x-cp">Postcode</label><input id="x-cp" name="cp" inputmode="numeric" autocomplete="postal-code"></div>
 <div class="champ"><label for="x-ville">Town / city</label><input id="x-ville" name="ville" autocomplete="address-level2"></div>
 </div>
-<div class="champ"><label for="x-tel">Phone <span class="facultatif">(optional)</span></label><input id="x-tel" name="telephone" type="tel" autocomplete="tel"></div>
+<div class="champ"><label for="x-tel">Phone <span class="facultatif">(needed for the prepaid label)</span></label><input id="x-tel" name="telephone" type="tel" autocomplete="tel"></div>
 <p class="msg-espace" role="alert" hidden></p>
 <button type="submit" class="btn btn-primaire">Save</button>
 </form>

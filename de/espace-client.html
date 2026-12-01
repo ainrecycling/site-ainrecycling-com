@@ -275,6 +275,7 @@
 <label><input type="radio" name="paiement" value="Chèque"><span>Scheck</span></label>
 </div>
 </div>
+<p class="encart" data-sans-tel hidden>Für unser vorausbezahltes Etikett geben Sie bitte Ihre Telefonnummer unter <a href="#profil">Mein Profil</a> an: Der Versanddienstleister verlangt sie.</p>
 <p class="encart" data-sans-rib hidden>Für eine Zahlung per Überweisung speichern Sie zuerst Ihre Bankverbindung unter <a href="#profil">Mein Profil</a>.</p>
 <div class="champ"><label for="x-message">Nachricht <span class="facultatif">(optional)</span></label><textarea id="x-message" name="message" rows="3"></textarea></div>
 <div class="pas-boutons"><button type="button" class="btn btn-contour" data-pas-retour>Zurück</button>
@@ -354,7 +355,7 @@
 <div class="champ"><label for="x-cp">Postleitzahl</label><input id="x-cp" name="cp" inputmode="numeric" autocomplete="postal-code"></div>
 <div class="champ"><label for="x-ville">Ort</label><input id="x-ville" name="ville" autocomplete="address-level2"></div>
 </div>
-<div class="champ"><label for="x-tel">Telefon <span class="facultatif">(optional)</span></label><input id="x-tel" name="telephone" type="tel" autocomplete="tel"></div>
+<div class="champ"><label for="x-tel">Telefon <span class="facultatif">(für das vorausbezahlte Etikett nötig)</span></label><input id="x-tel" name="telephone" type="tel" autocomplete="tel"></div>
 <p class="msg-espace" role="alert" hidden></p>
 <button type="submit" class="btn btn-primaire">Speichern</button>
 </form>

@@ -312,6 +312,9 @@ function boxtal_devis(array $e, array $b): array
         $relais = $livraison === 'PICKUP_POINT';
         $offres[] = [
             'code' => "$op-$srv", 'operateur' => $op, 'nom' => coupe($nom, 100), 'prix_ht' => $prix, 'assurance_ht' => $assure ? $ass : null,
+
+
+            'sans_assurance' => $assure && $ass === null,
             'total_ht' => round($prix + ($assure && $ass !== null ? $ass : 0), 2),
             'depot' => $depot, 'depot_texte' => coupe(trim((string) $o->collection->label) ?: trim((string) $o->collection->type->label), 120),
             'livraison' => $livraison, 'livraison_texte' => coupe(trim((string) $o->delivery->label) ?: trim((string) $o->delivery->type->label), 120),
@@ -483,6 +486,9 @@ function boxtal_commander(array $e, array $b, string $par): array
     if (etiquette_active($e['id'])) return [null, 'boxtal_deja'];
     $c = lire_compte($e['compte']);
     if (!$c || $c['archive_le']) return [null, 'introuvable'];
+
+
+    if (($r['mode'] ?? 'test') !== 'prod' && !est_test($c)) return [null, 'boxtal_essai_reel'];
     $tel = numero_international((string) $c['telephone']);
     if (!$tel) return [null, 'boxtal_telephone'];
     if ($c['adresse'] === '' || $c['ville'] === '' || !preg_match('/^\d{5}$/', (string) $c['cp'])) return [null, 'boxtal_adresse'];
@@ -539,16 +545,21 @@ function boxtal_commander(array $e, array $b, string $par): array
         return [null, 'boxtal_commande:' . boxtal_erreur($json, $code)];
     }
     $euros = fn ($m) => is_array($m) && is_numeric($m['value'] ?? null) ? round((float) $m['value'], 2) : null;
+
+
+    $assureDemande = $assure;
+    $assuranceHt = $assure ? $euros($ordre['insurancePriceExclTax'] ?? null) : null;
+    if ($assuranceHt !== null && $assuranceHt <= 0) $assure = false;
     $et = ['id' => uuid(), 'envoi' => $e['id'], 'commande' => coupe((string) $ordre['id'], 60), 'mode' => (string) $r['mode'], 'offre' => $offre,
         'offre_nom' => coupe($nomOffre, 120), 'depot' => $depot, 'point' => $point,
         'colis' => $colis, 'assure' => $assure, 'valeur' => round($valeur, 2), 'prix_ht' => $euros($ordre['deliveryPriceExclTax'] ?? null),
-        'assurance_ht' => $assure ? $euros($ordre['insurancePriceExclTax'] ?? null) : null, 'cree_le' => iso(), 'cree_par' => coupe($par, 60)];
+        'assurance_ht' => $assuranceHt, 'cree_le' => iso(), 'cree_par' => coupe($par, 60)];
     bd()->prepare('INSERT INTO espace_etiquettes (id, envoi, commande, mode, offre, offre_nom, depot, point, colis, assure, valeur, prix_ht, assurance_ht, cree_le, cree_par)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$et['id'], $et['envoi'], $et['commande'], $et['mode'], $et['offre'],
         $et['offre_nom'], $et['depot'] ?: null, $et['point'],
         json_encode($colis), $assure ? 1 : 0, $et['valeur'], $et['prix_ht'], $et['assurance_ht'], $et['cree_le'], $et['cree_par']]);
 
-    ecrire_reglage_site('boxtal', ['offre' => $offre, 'dimensions' => $colis[0]['dimensions'], 'assure' => $assure] + $r, $par);
+    ecrire_reglage_site('boxtal', ['offre' => $offre, 'dimensions' => $colis[0]['dimensions'], 'assure' => $assureDemande] + $r, $par);
 
     $id = $et['id'];
     $attente = mode_essai() ? max(0, (int) reglage('boxtal_attente', 8)) : 8;
