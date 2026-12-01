@@ -689,7 +689,7 @@ function boxtal_envoyer_au_client(?array $et, ?array $pdfs = null): string
         return 'boxtal_mail';
     }
     bd()->prepare('UPDATE espace_etiquettes SET envoye_le = ?, erreur = NULL WHERE id = ?')->execute([iso(), $et['id']]);
-    marquer_envoi($e['id'], 'traite', 'Boxtal');
+    marquer_envoi($e['id'], 'traite', $et['mode'] === 'main' ? 'étiquette déposée' : 'Boxtal');
     return '';
 }
 
@@ -709,6 +709,52 @@ function boxtal_annuler(array $et, string $par): string
     bd()->prepare('UPDATE espace_etiquettes SET annule_le = ? WHERE id = ?')->execute([iso(), $et['id']]);
     foreach ($et['pdf'] as $nom) if (preg_match('/^[0-9a-f-]{36}-\d\.pdf\.chiffre$/', $nom)) @unlink(dossier_etiquettes() . "/$nom");
     if ($e && $e['traite_le'] && $e['traite_par'] === 'Boxtal') marquer_envoi($e['id'], 'remettre', coupe($par, 60));
+    return '';
+}
+
+
+
+
+
+const TRANSPORTEURS_DEPOSES = ['CHRP' => 'Chronopost', 'MONR' => 'Mondial Relay', 'POFR' => 'Colissimo', 'UPSE' => 'UPS', 'COPR' => 'Colis Privé', 'SOGP' => 'Relais Colis', '' => ''];
+
+
+
+
+function etiquette_deposer(array $e, array $fichiers, string $transporteur, string $par): array
+{
+    if (($e['transport'] ?? '') === 'vendeur') return [null, 'boxtal_vendeur'];
+    if ($e['recu_le'] || $e['pese_le'] || $e['paye_le']) return [null, 'boxtal_trop_tard'];
+    if (etiquette_active($e['id'])) return [null, 'boxtal_deja'];
+    if (!$fichiers || count($fichiers) > 6) return [null, 'etiquette_pdf'];
+    foreach ($fichiers as $f) if (!is_string($f) || strlen($f) > BOXTAL_PDF_MAX || !str_starts_with($f, '%PDF-')) return [null, 'etiquette_pdf'];
+    if (!array_key_exists($transporteur, TRANSPORTEURS_DEPOSES)) $transporteur = '';
+    $id = uuid();
+    $noms = [];
+    foreach (array_values($fichiers) as $i => $f) {
+        $nom = $id . '-' . ($i + 1) . '.pdf.chiffre';
+        if (@file_put_contents(dossier_etiquettes() . "/$nom", chiffrer_octets($f), LOCK_EX) === false) {
+            foreach ($noms as $n) @unlink(dossier_etiquettes() . "/$n");
+            return [null, 'boxtal_pdf'];
+        }
+        $noms[] = $nom;
+    }
+    $nomOffre = 'Étiquette déposée' . (TRANSPORTEURS_DEPOSES[$transporteur] !== '' ? ' (' . TRANSPORTEURS_DEPOSES[$transporteur] . ')' : '');
+    bd()->prepare('INSERT INTO espace_etiquettes (id, envoi, commande, mode, offre, offre_nom, colis, assure, cree_le, cree_par, recu_le, pdf)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)')->execute([$id, $e['id'], 'depot-' . $id, 'main', $transporteur, $nomOffre, '[]', iso(), coupe($par, 60), iso(), json_encode($noms)]);
+    return [lire_etiquette($id), boxtal_envoyer_au_client(lire_etiquette($id), array_values($fichiers))];
+}
+
+
+
+function etiquette_retirer(array $et, string $par): string
+{
+    if ($et['annule_le']) return '';
+    $e = lire_envoi($et['envoi']);
+    if ($e && ($e['recu_le'] || $e['pese_le'] || $e['paye_le'])) return 'boxtal_trop_tard';
+    bd()->prepare('UPDATE espace_etiquettes SET annule_le = ? WHERE id = ?')->execute([iso(), $et['id']]);
+    foreach ($et['pdf'] as $nom) if (preg_match('/^[0-9a-f-]{36}-\d\.pdf\.chiffre$/', $nom)) @unlink(dossier_etiquettes() . "/$nom");
+    if ($e && $e['traite_le'] && in_array($e['traite_par'], ['Boxtal', 'étiquette déposée'], true)) marquer_envoi($e['id'], 'remettre', coupe($par, 60));
     return '';
 }
 

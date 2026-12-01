@@ -287,9 +287,9 @@ try {
                 case 'relire': case 'renvoyer': case 'annuler':
                     $et = lire_etiquette((string) ($b['etiquette'] ?? ''));
                     if (!$et) refus('introuvable', 404);
-                    $err = $action === 'relire' ? boxtal_relire($et) : ($action === 'renvoyer'
+                    $err = $action === 'relire' ? ($et['mode'] === 'main' ? 'boxtal_rien' : boxtal_relire($et)) : ($action === 'renvoyer'
                         ? ($et['recu_le'] && !$et['envoye_le'] ? boxtal_envoyer_au_client($et) : 'boxtal_rien')
-                        : boxtal_annuler($et, $email));
+                        : ($et['mode'] === 'main' ? etiquette_retirer($et, $email) : boxtal_annuler($et, $email)));
 
                     if ($err === 'boxtal_pas_encore') { repondre(['boxtal' => boxtal_pour_malik(), 'pas_encore' => true]); }
                     break;
@@ -302,6 +302,26 @@ try {
                 refus($err, in_array($err, ['boxtal_refus'], true) ? 403 : 400);
             }
             repondre(['boxtal' => boxtal_pour_malik(), 'etiquette' => $et ? etiquette_pour_malik($et) : null]);
+
+
+
+        case 'POST etiquette':
+            origine_refusee();
+            $email = exiger_admin();
+            if (!$_POST && !$_FILES) refus((int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0 ? 'etiquette_pdf' : 'illisible');
+            $e = lire_envoi((string) ($_POST['envoi'] ?? ''));
+            if (!$e) refus('introuvable', 404);
+            $fichiers = [];
+            for ($i = 1; $i <= 6; $i++) {
+                $f = $_FILES['pdf' . $i] ?? null;
+                if (!is_array($f) || ($f['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) continue;
+                if ($f['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name']) || (int) $f['size'] > BOXTAL_PDF_MAX) refus('etiquette_pdf');
+                $fichiers[] = (string) file_get_contents($f['tmp_name']);
+            }
+            [$et, $err] = etiquette_deposer($e, $fichiers, (string) ($_POST['transporteur'] ?? ''), $email);
+            if (!$et) refus($err);
+
+            repondre(['etiquette' => etiquette_pour_malik($et), 'mail' => $err === '']);
 
 
         case 'GET etiquette':
