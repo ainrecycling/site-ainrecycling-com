@@ -30,6 +30,8 @@ function reglages_pour_malik(): array
 
 
         'place' => place_pour_malik(),
+
+        'boxtal' => boxtal_pour_malik(),
     ];
 }
 
@@ -237,6 +239,79 @@ try {
             if (!preg_match('/^[A-Za-z0-9_-]{20,80}$/', $secret)) refus('secret');
             ecrire_reglage_site('google', ['client_id' => $id, 'secret' => chiffrer($secret)], $email);
             repondre(['google' => ['pret' => true, 'client_id' => $id, 'retour' => google_retour()]]);
+
+
+
+
+
+
+        case 'POST boxtal':
+            origine_refusee();
+            $email = exiger_admin();
+            $b = corps_json() ?? [];
+            $action = (string) ($b['action'] ?? '');
+            $err = '';
+            $et = null;
+            switch ($action) {
+                case 'brancher':
+                    $err = boxtal_brancher($b, $email);
+                    break;
+                case 'debrancher':
+                    boxtal_debrancher($email);
+                    break;
+                case 'contenu':
+                    $r = reglage_site('boxtal');
+                    if (!is_array($r) || !in_array($b['contenu'] ?? null, array_column((array) ($r['contenus'] ?? []), 'id'), true)) refus('boxtal_contenu');
+                    ecrire_reglage_site('boxtal', ['contenu' => (string) $b['contenu']] + $r, $email);
+                    break;
+                case 'commander':
+                    $e = lire_envoi((string) ($b['envoi'] ?? ''));
+                    if (!$e) refus('introuvable', 404);
+                    [$et, $err] = boxtal_commander($e, $b, $email);
+                    break;
+
+                case 'prix':
+                    $e = lire_envoi((string) ($b['envoi'] ?? ''));
+                    if (!$e) refus('introuvable', 404);
+                    [$offres, $err] = boxtal_devis($e, $b);
+                    if ($err === '') repondre(['offres' => $offres]);
+                    break;
+
+                case 'points':
+                    $liste = boxtal_points_chercher();
+                    if ($liste === null) refus('boxtal_points', 502);
+                    repondre(['points' => (object) $liste, 'reseaux' => BOXTAL_RESEAUX]);
+                case 'point': case 'sans_point':
+                    if (!boxtal_point_choisir((string) ($b['operateur'] ?? ''), $action === 'point' && is_array($b['point'] ?? null) ? $b['point'] : null, $email)) refus('boxtal_point');
+                    break;
+                case 'relire': case 'renvoyer': case 'annuler':
+                    $et = lire_etiquette((string) ($b['etiquette'] ?? ''));
+                    if (!$et) refus('introuvable', 404);
+                    $err = $action === 'relire' ? boxtal_relire($et) : ($action === 'renvoyer'
+                        ? ($et['recu_le'] && !$et['envoye_le'] ? boxtal_envoyer_au_client($et) : 'boxtal_rien')
+                        : boxtal_annuler($et, $email));
+
+                    if ($err === 'boxtal_pas_encore') { repondre(['boxtal' => boxtal_pour_malik(), 'pas_encore' => true]); }
+                    break;
+                default:
+                    refus('action');
+            }
+            if ($err !== '') {
+
+                if (str_starts_with($err, 'boxtal_commande:')) repondre(['erreur' => 'boxtal_commande', 'detail' => substr($err, 16)], 422);
+                refus($err, in_array($err, ['boxtal_refus'], true) ? 403 : 400);
+            }
+            repondre(['boxtal' => boxtal_pour_malik(), 'etiquette' => $et ? etiquette_pour_malik($et) : null]);
+
+
+        case 'GET etiquette':
+            exiger_admin();
+            $et = lire_etiquette((string) ($_GET['id'] ?? ''));
+            $pdfs = $et ? pdfs_etiquette($et) : [];
+            $n = max(1, (int) ($_GET['n'] ?? 1));
+            $e = $et ? lire_envoi($et['envoi']) : null;
+            if (!isset($pdfs[$n - 1]) || !$e) refus('absente', 404);
+            servir_pdf($pdfs[$n - 1], 'etiquette-' . $e['reference'] . (count($pdfs) > 1 ? '-' . $n : '') . '.pdf');
 
 
 

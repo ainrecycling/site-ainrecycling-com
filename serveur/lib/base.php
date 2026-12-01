@@ -7,7 +7,7 @@ declare(strict_types=1);
 
 
 
-const SCHEMA_VERSION = 12;
+const SCHEMA_VERSION = 13;
 
 
 function prive(): string
@@ -215,6 +215,24 @@ function migrer(PDO $bd): void
 
 
     ajouter_colonnes($bd, 'espace_comptes', ['sessions_depuis' => 'BIGINT NULL']);
+
+
+
+
+
+
+    $bd->exec("CREATE TABLE IF NOT EXISTS espace_etiquettes (
+        id VARCHAR(36) NOT NULL PRIMARY KEY, envoi VARCHAR(36) NOT NULL, commande VARCHAR(60) NOT NULL, mode VARCHAR(5) NOT NULL,
+        offre VARCHAR(60) NOT NULL DEFAULT '', offre_nom VARCHAR(120) NULL, depot VARCHAR(20) NULL, point VARCHAR(40) NULL, colis TEXT NULL, assure INTEGER NOT NULL DEFAULT 0, valeur DOUBLE NULL,
+        prix_ht DOUBLE NULL, assurance_ht DOUBLE NULL, cree_le VARCHAR(30) NOT NULL, cree_par VARCHAR(60) NOT NULL DEFAULT '',
+        pdf TEXT NULL, recu_le VARCHAR(30) NULL, envoye_le VARCHAR(30) NULL, annule_le VARCHAR(30) NULL, relu_le VARCHAR(30) NULL,
+        erreur VARCHAR(200) NULL"
+        . ($mysql ? ', INDEX espace_etiquettes_envoi (envoi), INDEX espace_etiquettes_commande (commande)' : '') . "
+    )$fin");
+    if (!$mysql) {
+        $bd->exec('CREATE INDEX IF NOT EXISTS espace_etiquettes_envoi ON espace_etiquettes (envoi)');
+        $bd->exec('CREATE INDEX IF NOT EXISTS espace_etiquettes_commande ON espace_etiquettes (commande)');
+    }
     @file_put_contents($drapeau, gmdate('c'));
 }
 

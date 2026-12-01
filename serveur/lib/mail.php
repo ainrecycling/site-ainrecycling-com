@@ -361,7 +361,10 @@ function mail_nouvelle_demande(array $c, array $e): void
     $lignes = [
         "Nouvelle demande d'envoi par colis sur le site : " . $e['reference'] . " (le $quand).",
         "$nom, " . $c['cp'] . ' ' . $c['ville'] . ($c['telephone'] !== '' ? ' · ' . $c['telephone'] : '') . ' · ' . $c['email'],
-        implode(' · ', array_map(fn ($x) => $x['matiere'] . ' : ' . kg_texte((float) $x['poids']) . ' kg', $e['colis'])),
+
+        implode(' · ', array_map(fn ($x) => $x['matiere'] . ' : ' . kg_texte((float) $x['poids']) . ' kg net'
+            . (!empty($x['brut']) ? ', ' . kg_texte((float) $x['brut']) . ' kg brut' : '')
+            . (!empty($x['taille']) ? ' (carton ' . $x['taille'] . ')' : ''), $e['colis'])),
         count($e['colis']) . ' colis · ' . kg_texte((float) $e['total']) . ' kg environ · paiement par ' . ($e['paiement'] === 'Chèque' ? 'chèque' : 'virement'),
     ];
     if (!empty($e['prix_kg']) && !empty($e['garanti_jusqu'])) {
@@ -680,6 +683,70 @@ function mail_suivi(array $c, array $e): void
     $lien = adresse_site() . '/gestion/#' . $e['reference'];
     $html = implode('', array_map(fn ($x) => '<p style="margin:0 0 10px">' . echapper($x) . '</p>', $lignes)) . bouton_mail('Voir la demande', $lien);
     envoyer_mail($a, '🚚 Colis expédié : ' . $personne . ' (' . $e['reference'] . ')', mail_cadre('fr', $html), implode("\n\n", [...$lignes, "Voir la demande : $lien"]));
+}
+
+
+const MAIL_ETIQUETTE = [
+    'fr' => ['sujet' => 'Votre étiquette prépayée ({ref})', 'fichier' => 'etiquette',
+        'texte' => 'Voici votre étiquette de transport prépayée, en pièce jointe. Imprimez-la sur une feuille A4, collez-la bien à plat sur le colis et déposez-le {depot} au plus tard le {date}, pour garder votre prix de {prix} €/kg.',
+        'plusieurs' => 'Vous envoyez {n} colis : collez une étiquette sur chaque colis.',
+        'compte' => 'Elle est aussi dans votre compte, si vous la perdez.',
+        'imprimante' => 'Pas d\'imprimante ? Une médiathèque, un point copie ou un proche peut l\'imprimer pour vous.'],
+    'de' => ['sujet' => 'Ihr vorausbezahltes Versandetikett ({ref})', 'fichier' => 'etikett',
+        'texte' => 'Anbei finden Sie Ihr vorausbezahltes Versandetikett. Drucken Sie es auf ein A4-Blatt, kleben Sie es glatt auf das Paket und geben Sie das Paket spätestens am {date} {depot} ab, damit Ihr Preis von {prix} €/kg gilt.',
+        'plusieurs' => 'Sie senden {n} Pakete: Kleben Sie auf jedes Paket ein Etikett.',
+        'compte' => 'Sie finden es auch in Ihrem Konto, falls Sie es verlieren.',
+        'imprimante' => 'Kein Drucker? Eine Bibliothek, ein Copyshop oder ein Bekannter kann es für Sie ausdrucken.'],
+    'en' => ['sujet' => 'Your prepaid shipping label ({ref})', 'fichier' => 'label',
+        'texte' => 'Here is your prepaid shipping label, attached. Print it on A4 paper, stick it flat on the parcel and drop the parcel off {depot} by {date} at the latest to keep your price of {prix} €/kg.',
+        'plusieurs' => 'You are sending {n} parcels: stick one label on each parcel.',
+        'compte' => 'It is also in your account, in case you lose it.',
+        'imprimante' => 'No printer? A library, a print shop or a friend can print it for you.'],
+    'it' => ['sujet' => 'La vostra etichetta prepagata ({ref})', 'fichier' => 'etichetta',
+        'texte' => 'In allegato trovate la vostra etichetta di spedizione prepagata. Stampatela su un foglio A4, incollatela ben distesa sul pacco e consegnate il pacco {depot} entro il {date}, per mantenere il prezzo di {prix} €/kg.',
+        'plusieurs' => 'Spedite {n} pacchi: incollate un\'etichetta su ogni pacco.',
+        'compte' => 'La trovate anche nel vostro account, se doveste perderla.',
+        'imprimante' => 'Niente stampante? Una biblioteca, una copisteria o un conoscente può stamparla per voi.'],
+    'es' => ['sujet' => 'Su etiqueta prepagada ({ref})', 'fichier' => 'etiqueta',
+        'texte' => 'Le enviamos adjunta su etiqueta de envío prepagada. Imprímala en una hoja A4, péguela bien plana en el paquete y entregue el paquete {depot} a más tardar el {date} para conservar su precio de {prix} €/kg.',
+        'plusieurs' => 'Envía {n} paquetes: pegue una etiqueta en cada paquete.',
+        'compte' => 'También está en su cuenta, por si la pierde.',
+        'imprimante' => '¿No tiene impresora? Una biblioteca, una copistería o un conocido puede imprimirla por usted.'],
+];
+
+
+const MAIL_DEPOTS = [
+    'fr' => ['POFR' => 'dans un bureau de poste ou un relais Colissimo', 'MONR' => 'dans un point relais Mondial Relay', 'CHRP' => 'dans un relais Pickup (Chronopost)', 'UPSE' => 'dans un point UPS Access Point', 'SOGP' => 'dans un relais Relais Colis', 'COPR' => 'dans un relais Colis Privé', '' => 'au point de dépôt indiqué sur l\'étiquette'],
+    'de' => ['POFR' => 'in einer Postfiliale oder einem Colissimo-Paketshop', 'MONR' => 'in einem Mondial-Relay-Paketshop', 'CHRP' => 'in einem Pickup-Paketshop (Chronopost)', 'UPSE' => 'in einem UPS Access Point', 'SOGP' => 'in einem Relais-Colis-Paketshop', 'COPR' => 'in einem Colis-Privé-Paketshop', '' => 'an der auf dem Etikett angegebenen Abgabestelle'],
+    'en' => ['POFR' => 'at a post office or a Colissimo relay point', 'MONR' => 'at a Mondial Relay point', 'CHRP' => 'at a Chronopost Pickup point', 'UPSE' => 'at a UPS Access Point', 'SOGP' => 'at a Relais Colis point', 'COPR' => 'at a Colis Privé point', '' => 'at the drop-off point shown on the label'],
+    'it' => ['POFR' => 'in un ufficio postale o in un punto di ritiro Colissimo', 'MONR' => 'in un punto Mondial Relay', 'CHRP' => 'in un punto Pickup Chronopost', 'UPSE' => 'in un UPS Access Point', 'SOGP' => 'in un punto Relais Colis', 'COPR' => 'in un punto Colis Privé', '' => 'nel punto di consegna indicato sull\'etichetta'],
+    'es' => ['POFR' => 'en una oficina de correos o un punto de recogida Colissimo', 'MONR' => 'en un punto Mondial Relay', 'CHRP' => 'en un punto Pickup de Chronopost', 'UPSE' => 'en un UPS Access Point', 'SOGP' => 'en un punto Relais Colis', 'COPR' => 'en un punto Colis Privé', '' => 'en el punto de entrega indicado en la etiqueta'],
+];
+
+
+
+function mail_etiquette(array $c, array $e, array $pdfs, string $operateur = 'POFR'): void
+{
+    $langue = langue_mail($c['langue']);
+    $m = MAIL_ETIQUETTE[$langue] ?? MAIL_ETIQUETTE['fr'];
+    $me = MAIL_ETAPE[$langue] ?? MAIL_ETAPE['fr'];
+    $depots = MAIL_DEPOTS[$langue] ?? MAIL_DEPOTS['fr'];
+    $v = valeurs_etape($c, $e, $langue) + ['n' => (string) count($e['colis']), 'depot' => $depots[$operateur] ?? $depots['']];
+    $lignes = [remplir($m['texte'], $v)];
+    if (count($e['colis']) > 1) $lignes[] = remplir($m['plusieurs'], $v);
+    $lignes[] = $m['compte'];
+    $lignes[] = $m['imprimante'];
+    $lien = lien_page($langue, 'espace-client.html') . '#demandes';
+    $html = '<p style="margin:0 0 10px">' . echapper(remplir($me['bonjour'], $v)) . '</p>'
+        . implode('', array_map(fn ($x) => '<p style="margin:0 0 10px">' . echapper($x) . '</p>', $lignes))
+        . suivi_mail(2, $langue) . bouton_mail($me['bouton'], $lien);
+    $pieces = [];
+    foreach (array_values($pdfs) as $i => $octets) {
+        $pieces[] = ['filename' => $m['fichier'] . '-' . $e['reference'] . (count($pdfs) > 1 ? '-' . ($i + 1) : '') . '.pdf', 'content' => base64_encode($octets)];
+    }
+    envoyer_mail($c['email'], remplir($m['sujet'], $v), mail_cadre($langue, $html),
+        remplir($me['bonjour'], $v) . "\n\n" . implode("\n\n", $lignes) . "\n\n" . $me['bouton'] . deux_points($langue) . $lien . "\n\n" . pied_texte($langue),
+        [], [], $pieces, $e['id']);
 }
 
 

@@ -195,6 +195,17 @@ try {
             servir_photo($octets);
 
 
+        case 'GET etiquette':
+            $c = compte_connecte();
+            if (!$c) refus('connexion', 401);
+            $e = envoi_du_compte($c, (string) ($_GET['reference'] ?? ''));
+            $et = $e && !$e['recu_le'] ? etiquette_a_telecharger($e['id']) : null;
+            $pdfs = $et ? pdfs_etiquette($et) : [];
+            $n = max(1, (int) ($_GET['n'] ?? 1));
+            if (!isset($pdfs[$n - 1])) refus('absente', 404);
+            servir_pdf($pdfs[$n - 1], 'etiquette-' . $e['reference'] . (count($pdfs) > 1 ? '-' . $n : '') . '.pdf');
+
+
 
 
         case 'POST envoi':
@@ -206,6 +217,8 @@ try {
             if (!$b) refus('illisible');
             $colis = lire_colis($b['colis'] ?? null);
             if (!$colis) refus('colis');
+
+            if (!en_france((string) ($c['cp'] ?? ''), (string) ($c['ville'] ?? ''))) refus('hors_france');
             $paiement = ($b['paiement'] ?? '') === 'Chèque' ? 'Chèque' : 'Virement';
             if ($paiement === 'Virement' && !$c['rib']) refus('rib');
             if (($b['attestation'] ?? null) !== true) refus('attestation');
@@ -216,6 +229,7 @@ try {
 
 
             $transport = ($b['transport'] ?? '') === 'vendeur' ? 'vendeur' : 'offert';
+            if ($transport === 'offert' && trop_leger($colis)) refus('min_etiquette');
             $prix = prix_site();
             $e = [
                 'id' => uuid(), 'reference' => reference_envoi(), 'compte' => $c['id'], 'cree_le' => iso(), 'colis' => $colis,
@@ -264,6 +278,7 @@ try {
             if (!$e) refus('introuvable', 404);
             $colis = lire_colis($b['colis'] ?? null);
             if (!$colis) refus('colis');
+            if (($e['transport'] ?? '') !== 'vendeur' && trop_leger($colis)) refus('min_etiquette');
             $paiement = ($b['paiement'] ?? '') === 'Chèque' ? 'Chèque' : 'Virement';
             if ($paiement === 'Virement' && !$c['rib']) refus('rib');
             $n = modifier_envoi($e, $colis, $paiement, coupe(trim(is_string($b['message'] ?? null) ? $b['message'] : ''), 600));

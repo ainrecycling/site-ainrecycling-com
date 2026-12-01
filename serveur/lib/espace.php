@@ -52,6 +52,15 @@ const MAILS_COMPTES_PAR_JOUR = 12;
 const PHOTO_MAX = (int) (2.5 * 1024 * 1024), COLIS_MAX = 5, KG_PAR_COLIS = 20, ENVOIS_PAR_JOUR = 3;
 const LANGUES = ['fr', 'de', 'en', 'it', 'es'];
 const MATIERES = ['Plaquettes carbure', 'Forets / fraises carbure', 'Lot mélangé (plaquettes, forets, fraises)'];
+const TAILLES_CARTON = ['petit', 'moyen', 'grand'];
+
+const BRUT_PAR_COLIS = 30;
+
+const KG_MIN_COLIS = 1;
+
+
+
+const MIN_KG_ETIQUETTE = 8;
 const TYPES_PIECE = ["Carte d'identité", 'Passeport', 'Titre de séjour', 'Permis de conduire'];
 const PREVENIR = ['email', 'whatsapp', 'les-deux'];
 
@@ -60,12 +69,14 @@ const PREVENIR = ['email', 'whatsapp', 'les-deux'];
 
 
 
-const CGV_VERSION = '2026-11-18';
+
+
+const CGV_VERSION = '2026-12-01';
 
 
 
 
-const CGA_VERSION = '2026-11-18';
+const CGA_VERSION = '2026-12-01';
 const JOURS_COLIS_ATTENDU = 6;
 const LIEN_MINUTES = 10;
 
@@ -1185,7 +1196,10 @@ function envoi_visible(array $e): array
         'avis' => $e['avis'] ?? null, 'transport' => $e['transport'] ?? 'offert', 'suivis' => $e['suivis'] ?? [],
 
 
-        'tarde' => ($e['transport'] ?? 'offert') === 'vendeur' && colis_tarde($e)];
+        'tarde' => ($e['transport'] ?? 'offert') === 'vendeur' && colis_tarde($e),
+
+
+        'etiquette' => ($e['recu_le'] ?? null) ? 0 : count((etiquette_a_telecharger($e['id']) ?? ['pdf' => []])['pdf'])];
 }
 
 
@@ -1216,16 +1230,74 @@ function creer_envoi(array $e): void
 }
 
 
+
+
+
+
 function lire_colis($brut): ?array
 {
     $brut = is_array($brut) ? array_slice(array_values($brut), 0, COLIS_MAX + 1) : [];
     $colis = array_map(fn ($x) => [
         'matiere' => is_array($x) && in_array($x['matiere'] ?? null, MATIERES, true) ? $x['matiere'] : '',
         'poids' => is_array($x) && is_numeric($x['poids'] ?? null) ? round((float) $x['poids'] * 10) / 10 : 0.0,
+        'brut' => is_array($x) && is_numeric($x['brut'] ?? null) ? round((float) $x['brut'] * 10) / 10 : null,
+        'taille' => is_array($x) && in_array($x['taille'] ?? null, TAILLES_CARTON, true) ? $x['taille'] : '',
     ], $brut);
     if (!$colis || count($colis) > COLIS_MAX) return null;
-    foreach ($colis as $x) if ($x['matiere'] === '' || !($x['poids'] > 0) || $x['poids'] > KG_PAR_COLIS) return null;
+    foreach ($colis as $x) {
+        if ($x['matiere'] === '' || !($x['poids'] >= KG_MIN_COLIS) || $x['poids'] > KG_PAR_COLIS) return null;
+        if ($x['brut'] !== null && ($x['brut'] < $x['poids'] || $x['brut'] > BRUT_PAR_COLIS)) return null;
+    }
     return $colis;
+}
+
+
+
+
+
+
+
+const ESSAI_HORS_FRANCE = ['10115 berlin', '28001 madrid', '20121 milano'];
+
+
+function en_france(string $cp, string $ville): bool
+{
+    if (!preg_match('/^(0[1-9]|[1-8]\d|9[0-5])\d{3}$/', $cp)) return false;
+    $nom = fn (string $s): string => trim((string) preg_replace(['/\bsainte\b/', '/\bsaint\b/', '/[^a-z0-9]+/'], ['ste', 'st', ' '], sans_accents($s)));
+    $v = $nom($ville);
+    if (strlen($v) < 2) return false;
+    if (mode_essai()) return !in_array($cp . ' ' . $v, ESSAI_HORS_FRANCE, true);
+    $ch = curl_init('https://data.geopf.fr/geocodage/search?q=' . rawurlencode(coupe($ville, 80)) . '&postcode=' . $cp . '&limit=5');
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_TIMEOUT => 5,
+        CURLOPT_HTTPHEADER => ['Accept: application/json', 'User-Agent: AinRecycling-site/1.0 (+https://ainrecycling.com)'],
+    ]);
+    if (PHP_OS_FAMILY === 'Windows' && defined('CURLSSLOPT_NATIVE_CA')) curl_setopt($ch, CURLOPT_SSL_OPTIONS, CURLSSLOPT_NATIVE_CA);
+    $r = curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    if ($r === false || $code !== 200) {
+        journaliser('adresse en France : ' . $code . ' ' . curl_error($ch));
+        return true;
+    }
+    $j = json_decode((string) $r, true);
+    if (!is_array($j) || !is_array($j['features'] ?? null)) return true;
+    foreach ($j['features'] as $f) {
+        $p = is_array($f['properties'] ?? null) ? $f['properties'] : [];
+        if ((string) ($p['postcode'] ?? '') !== $cp) continue;
+        foreach ([(string) ($p['city'] ?? ''), (string) ($p['name'] ?? '')] as $n) {
+            $n = $nom($n);
+
+            if ($n !== '' && ($n === $v || str_contains($v, $n) || str_contains($n, $v) || levenshtein($n, $v) <= 2)) return true;
+        }
+    }
+    return false;
+}
+
+
+function trop_leger(array $colis): bool
+{
+    foreach ($colis as $x) if ((float) $x['poids'] < MIN_KG_ETIQUETTE) return true;
+    return false;
 }
 
 
@@ -1245,6 +1317,7 @@ function supprimer_envoi(array $e): void
         $bd->prepare('DELETE FROM site_mails WHERE envoi = ?')->execute([$e['id']]);
         $bd->prepare('DELETE FROM espace_envois WHERE id = ?')->execute([$e['id']]);
     });
+    effacer_etiquettes_de('envoi', $e['id']);
 }
 
 
@@ -1302,6 +1375,7 @@ function archiver_compte(array $c): void
 
 function effacer_compte(array $c): void
 {
+    effacer_etiquettes_de('compte', $c['id']);
     transaction(function (PDO $bd) use ($c) {
         $bd->prepare('DELETE FROM site_mails WHERE envoi IN (SELECT id FROM espace_envois WHERE compte = ?)')->execute([$c['id']]);
         $bd->prepare('DELETE FROM espace_envois WHERE compte = ?')->execute([$c['id']]);
@@ -1481,6 +1555,7 @@ function menage_du_jour(): void
         $partie('prix garantis', 'rappeler_garanties');
         $partie('codes de connexion', 'effacer_vieux_codes');
         $partie('pages vues inventées', 'retirer_visites_inventees');
+        $partie('étiquettes de plus de 90 jours', 'effacer_vieilles_etiquettes');
         $partie('site', 'menage_site');
     });
 }
@@ -1557,12 +1632,14 @@ function demandes_pour_malik(string $etat, bool $sans_test = false): array
     $q = bd()->query("SELECT * FROM espace_envois $ou ORDER BY cree_le $ordre LIMIT 300");
     $envois = array_map('envoi_depuis_ligne', $q->fetchAll());
     $mails = mails_des_envois(array_column($envois, 'id'));
+    $etiquettes = etiquettes_des_envois(array_column($envois, 'id'));
     $comptes = [];
     $r = [];
     foreach ($envois as $e) {
         $comptes[$e['compte']] ??= lire_compte($e['compte']);
         if ($comptes[$e['compte']] && !($sans_test && est_test($comptes[$e['compte']]))) {
             $r[] = $e + ['client' => client_pour_malik($comptes[$e['compte']]), 'mails' => $mails[$e['id']] ?? [], 'colis_en_retard' => colis_en_retard($e),
+                'etiquettes' => array_map('etiquette_pour_malik', $etiquettes[$e['id']] ?? []),
                 'colis_tarde' => colis_tarde($e),
 
                 'avis_apercu' => $e['avis'] ? avis_public($comptes[$e['compte']], $e) : null];
@@ -1821,3 +1898,7 @@ function rappeler_pieces(): void
         bd()->prepare('UPDATE espace_comptes SET rappel_piece = ? WHERE id = ?')->execute([$c['piece']['expiration'], $c['id']]);
     }
 }
+
+
+
+require_once __DIR__ . '/boxtal.php';

@@ -39,6 +39,7 @@ RewriteRule ^api/espace/(.*)$ serveur/espace.php?chemin=$1 [QSA,L]
 RewriteRule ^api/gestion/(.*)$ serveur/gestion.php?chemin=$1 [QSA,L]
 RewriteRule ^api/appli/(.*)$ serveur/appli.php?chemin=$1 [QSA,L]
 RewriteRule ^api/site/(.*)$ serveur/site.php?chemin=$1 [QSA,L]
+RewriteRule ^api/boxtal/(.*)$ serveur/boxtal.php?chemin=$1 [QSA,L]
 </IfModule>
 
 <IfModule mod_headers.c>

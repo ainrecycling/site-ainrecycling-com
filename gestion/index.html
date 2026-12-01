@@ -225,6 +225,49 @@
 </form>
 </details>
 </div>
+<div class="carte" data-carte-boxtal>
+<h2>Étiquettes Boxtal</h2>
+<p data-boxtal-etat></p>
+<div data-boxtal-contenu hidden>
+<label for="bx-contenu">Contenu déclaré à Boxtal</label>
+<select id="bx-contenu"></select>
+<p class="petit">La catégorie écrite sur chaque commande. Choisis celle qui ressemble le plus à des outils usagés ou à du métal.</p>
+</div>
+<details data-boxtal-details><summary data-boxtal-titre>Brancher Boxtal</summary>
+<form data-form-boxtal novalidate>
+<label for="bx-mode">Compte Boxtal (essai sur boxtal.build, réel sur boxtal.com)</label>
+<select id="bx-mode">
+<option value="test">Essai : étiquettes factices, gratuites</option>
+<option value="prod">Réel : étiquettes payées</option>
+</select>
+<label for="bx-cle">Clé d'accès</label><input id="bx-cle" autocomplete="off" spellcheck="false">
+<label for="bx-secret">Clé secrète</label><input id="bx-secret" type="password" autocomplete="off">
+<p class="petit" data-boxtal-aide>Les deux clés d'une application « API v3 », créée dans l'espace développeur de Boxtal. Laisse la clé secrète vide pour garder celle déjà enregistrée.</p>
+<h3>Prix de tous les transporteurs (facultatif)</h3>
+<label for="bx-cle-prix">Clé d'accès des prix</label><input id="bx-cle-prix" autocomplete="off" spellcheck="false">
+<label for="bx-secret-prix">Clé secrète des prix</label><input id="bx-secret-prix" type="password" autocomplete="off">
+<p class="petit">Les deux clés d'une 2e application, « API v1 », au même endroit : c'est elle qui donne les prix avant de commander. Vides : les clés déjà enregistrées sont gardées.</p>
+<h3>Où arrivent les colis</h3>
+<label for="bx-prenom">Prénom</label><input id="bx-prenom" autocomplete="off">
+<label for="bx-nom">Nom</label><input id="bx-nom" autocomplete="off">
+<label for="bx-tel">Téléphone mobile</label><input id="bx-tel" type="tel" autocomplete="off">
+<label for="bx-email">E-mail</label><input id="bx-email" type="email" autocomplete="off" spellcheck="false">
+<label for="bx-adresse">Adresse</label><input id="bx-adresse" autocomplete="off">
+<label for="bx-cp">Code postal</label><input id="bx-cp" inputmode="numeric" autocomplete="off">
+<label for="bx-ville">Ville</label><input id="bx-ville" autocomplete="off">
+<button type="submit" class="bouton">Brancher</button>
+<p class="msg" role="alert" hidden></p>
+</form>
+</details>
+<div data-boxtal-points hidden>
+<h3>Tes points relais (pour recevoir)</h3>
+<p class="petit">Pour Mondial Relay, Chronopost ou UPS, le colis arrive dans un point relais près de chez toi : choisis-en un par transporteur.</p>
+<div data-boxtal-points-choisis></div>
+<button type="button" class="bouton clair petit-b" data-boxtal-chercher>Chercher les points relais près de chez toi</button>
+<div data-boxtal-points-liste></div>
+</div>
+<button type="button" class="bouton clair petit-b" data-boxtal-debrancher hidden>Débrancher Boxtal</button>
+</div>
 <div class="carte">
 <h2>Place sur l'hébergement</h2>
 <p data-place>…</p>
