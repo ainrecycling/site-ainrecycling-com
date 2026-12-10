@@ -72,7 +72,9 @@ try {
         case 'GET compte':
             $c = compte_connecte();
             if (!$c) repondre(['compte' => null]);
-            repondre(['compte' => compte_visible($c), 'envois' => array_map('envoi_visible', envois_du($c['id']))]);
+
+
+            repondre(['compte' => compte_visible($c), 'envois' => array_map('envoi_visible', envois_du($c['id'])), 'avis_liens' => liens_avis_du_compte($c['id'])]);
 
 
         case 'PUT compte':
@@ -334,6 +336,9 @@ try {
             $e = envoi_du_compte($c, (string) ($b['reference'] ?? ''));
             if (!$e) refus('introuvable', 404);
             if (!avis_possible($c, $e)) refus('pas_paye', 403);
+
+
+            if (($b['public'] ?? false) !== true) refus('accord');
             $a = lire_avis($b);
             if (!$a) refus('note');
             if (!sous_la_limite('avis:' . substr(hash('sha256', $c['id']), 0, 24), AVIS_PAR_JOUR)) refus('trop_jour', 429);
@@ -353,6 +358,37 @@ try {
             $n = noter_avis($e, null);
             if (!$n) refus('introuvable', 404);
             repondre(['envoi' => envoi_visible($n)]);
+
+
+
+        case 'POST avis-lien':
+            origine_refusee();
+            $c = compte_connecte();
+            if (!$c) refus('connexion', 401);
+            $b = corps_json();
+            if (!$b) refus('illisible');
+            $l = lire_lien_avis((string) ($b['id'] ?? ''));
+            if (!$l || $l['compte'] !== $c['id']) refus('introuvable', 404);
+            if (!$l['avis'] && !lien_avis_ouvert($l)) refus('expire', 410);
+            if (($b['public'] ?? false) !== true) refus('accord');
+            $a = lire_avis($b);
+            if (!$a) refus('note');
+            if (!sous_la_limite('avis:' . substr(hash('sha256', $c['id']), 0, 24), AVIS_PAR_JOUR)) refus('trop_jour', 429);
+            $premier = !$l['avis'];
+            $n = noter_avis_lien($l, $a);
+            if (!$n) refus('introuvable', 404);
+            if ($premier && !est_test($c)) apres_reponse(fn () => mail_avis_lien($n, $c));
+            repondre(['lien' => lien_avis_visible($n)]);
+
+        case 'DELETE avis-lien':
+            origine_refusee();
+            $c = compte_connecte();
+            if (!$c) refus('connexion', 401);
+            $l = lire_lien_avis((string) ($_GET['id'] ?? ''));
+            if (!$l || $l['compte'] !== $c['id']) refus('introuvable', 404);
+            $n = noter_avis_lien($l, null);
+            if (!$n) refus('introuvable', 404);
+            repondre(['lien' => lien_avis_visible($n)]);
 
 
         case 'GET google':

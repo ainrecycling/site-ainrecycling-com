@@ -918,7 +918,8 @@ function envoi_depuis_ligne(array $l): array
 
 
 
-const AVIS_PLUS = ['paiement', 'prix', 'pesee', 'reponse', 'simple'];
+
+const AVIS_PLUS = ['paiement', 'prix', 'pesee', 'reponse', 'simple', 'contact'];
 const AVIS_TEXTE_MAX = 600, AVIS_PAR_JOUR = 12;
 
 
@@ -1079,28 +1080,68 @@ function avis_affichable(array $c, array $e): bool
 
 
 
+
+
+function initiales_de(string $prenom, string $nom): string
+{
+    $l = [];
+    foreach ([$prenom, $nom] as $s) if (preg_match('/\p{L}/u', $s, $m)) $l[] = mb_strtoupper($m[0], 'UTF-8') . '.';
+    return implode(' ', $l);
+}
+
+
+
+
 function avis_public(array $c, array $e): array
 {
     $a = $e['avis'];
-    return ['prenom' => prenom_public($c), 'note' => $a['note'], 'plus' => $a['plus'],
+    return ['initiales' => initiales_de((string) $c['prenom'], (string) $c['nom']), 'note' => $a['note'], 'plus' => $a['plus'],
         'texte' => masquer_noms($a['texte'], $c), 'mois' => substr((string) $a['le'], 0, 7)];
 }
 
 
 
+function tous_les_avis(int $max): array
+{
+    $comptes = [];
+    $compte = function (?string $id) use (&$comptes): ?array {
+        if ($id === null || $id === '') return null;
+        if (!array_key_exists($id, $comptes)) $comptes[$id] = lire_compte($id);
+        return $comptes[$id];
+    };
+    $r = [];
+    $q = bd()->query('SELECT * FROM espace_envois WHERE avis_note IS NOT NULL ORDER BY avis_le DESC LIMIT ' . $max);
+    foreach (array_map('envoi_depuis_ligne', $q->fetchAll()) as $e) {
+        $c = $compte($e['compte']);
+        if (!$c || est_test($c) || !$e['avis']) continue;
+        $r[] = ['le' => (string) $e['avis']['le'], 'avis' => $e['avis'], 'public' => avis_public($c, $e), 'affichable' => avis_affichable($c, $e),
+            'gestion' => $e['avis'] + ['envoi' => $e['id'], 'reference' => $e['reference'], 'prenom' => $c['prenom'], 'nom' => $c['nom'], 'ville' => $c['ville'],
+                'apercu' => avis_public($c, $e)]];
+    }
+    $q = bd()->query('SELECT * FROM espace_avis_liens WHERE avis_note IS NOT NULL ORDER BY avis_le DESC LIMIT ' . $max);
+    foreach (array_map('lien_avis_depuis_ligne', $q->fetchAll()) as $l) {
+        $c = $compte($l['compte']);
+        if (!$l['avis'] || ($l['compte'] && (!$c || est_test($c) || !empty($c['archive_le'])))) continue;
+        $pub = avis_public_lien($l, $c);
+        $r[] = ['le' => (string) $l['avis']['le'], 'avis' => $l['avis'], 'public' => $pub, 'affichable' => (bool) ($l['avis']['public'] && $l['avis']['affiche_le']),
+            'gestion' => $l['avis'] + ['lien' => $l['id'], 'reference' => $l['bon'], 'prenom' => $c ? $c['prenom'] : $l['prenom'], 'nom' => $c ? $c['nom'] : '',
+                'ville' => $c ? $c['ville'] : '', 'initiales' => $l['initiales'], 'compte' => (bool) $c, 'vente_le' => $l['vente_le'], 'apercu' => $pub]];
+    }
+    usort($r, fn ($a, $b) => strcmp($b['le'], $a['le']));
+    return $r;
+}
+
+
+
+
 function avis_publics(): array
 {
-    $q = bd()->query('SELECT * FROM espace_envois WHERE avis_note IS NOT NULL ORDER BY avis_le DESC LIMIT 500');
-    $comptes = [];
     $n = $somme = 0;
     $liste = [];
-    foreach (array_map('envoi_depuis_ligne', $q->fetchAll()) as $e) {
-        $comptes[$e['compte']] ??= lire_compte($e['compte']);
-        $c = $comptes[$e['compte']];
-        if (!$c || est_test($c) || !$e['avis']) continue;
+    foreach (tous_les_avis(500) as $x) {
         $n++;
-        $somme += $e['avis']['note'];
-        if (count($liste) < AVIS_AFFICHES && avis_affichable($c, $e)) $liste[] = avis_public($c, $e);
+        $somme += $x['avis']['note'];
+        if (count($liste) < AVIS_AFFICHES && $x['affichable']) $liste[] = $x['public'];
     }
     return ['n' => $n, 'moyenne' => $n ? round($somme / $n, 1) : null, 'avis' => $liste];
 }
@@ -1116,26 +1157,143 @@ function afficher_avis(string $id, bool $oui): ?array
 
 
 
+
 function avis_pour_malik(): array
 {
-    $q = bd()->query('SELECT * FROM espace_envois WHERE avis_note IS NOT NULL ORDER BY avis_le DESC LIMIT 300');
-    $comptes = [];
     $r = ['n' => 0, 'moyenne' => null, 'derniers' => []];
     $somme = 0;
-    foreach (array_map('envoi_depuis_ligne', $q->fetchAll()) as $e) {
-        $comptes[$e['compte']] ??= lire_compte($e['compte']);
-        $c = $comptes[$e['compte']];
-        if (!$c || est_test($c) || !$e['avis']) continue;
+    foreach (tous_les_avis(300) as $x) {
         $r['n']++;
-        $somme += $e['avis']['note'];
-        if (count($r['derniers']) < 6) {
+        $somme += $x['avis']['note'];
 
-            $r['derniers'][] = $e['avis'] + ['envoi' => $e['id'], 'reference' => $e['reference'], 'prenom' => $c['prenom'], 'nom' => $c['nom'], 'ville' => $c['ville'],
-                'apercu' => avis_public($c, $e)];
-        }
+        if (count($r['derniers']) < 6) $r['derniers'][] = $x['gestion'];
     }
     if ($r['n']) $r['moyenne'] = round($somme / $r['n'], 1);
     return $r;
+}
+
+
+
+
+
+
+
+
+
+const AVIS_LIEN_JOURS = 30, AVIS_LIENS_PAR_JOUR = 80;
+
+function lien_avis_depuis_ligne(array $l): array
+{
+    return ['id' => (string) $l['id'], 'client' => (string) $l['client'], 'compte' => ($l['compte'] ?? null) ?: null,
+        'initiales' => (string) $l['initiales'], 'prenom' => (string) $l['prenom'], 'bon' => (string) $l['bon'],
+        'vente_le' => ($l['vente_le'] ?? null) ?: null, 'langue' => (string) $l['langue'], 'cree_le' => (string) $l['cree_le'],
+        'cree_par' => (string) $l['cree_par'], 'expire_le' => (string) $l['expire_le'], 'avis' => avis_de_ligne($l)];
+}
+
+function lire_lien_avis(string $id): ?array
+{
+    $q = bd()->prepare('SELECT * FROM espace_avis_liens WHERE id = ?');
+    $q->execute([$id]);
+    $l = $q->fetch();
+    return $l ? lien_avis_depuis_ligne($l) : null;
+}
+
+
+function lien_avis_par_jeton(string $jeton): ?array
+{
+    if (!preg_match('/^[A-Za-z0-9_-]{32}$/', $jeton)) return null;
+    $q = bd()->prepare('SELECT * FROM espace_avis_liens WHERE jeton = ?');
+    $q->execute([hash('sha256', $jeton)]);
+    $l = $q->fetch();
+    return $l ? lien_avis_depuis_ligne($l) : null;
+}
+
+
+function lien_avis_ouvert(array $l): bool
+{
+    return !$l['avis'] && $l['expire_le'] > iso();
+}
+
+
+
+
+function creer_lien_avis(array $b, string $par): array
+{
+    $client = (string) ($b['client'] ?? '');
+    if (!preg_match('/^[0-9a-f-]{36}$/', $client)) return ['erreur' => 'client'];
+    $initiales = (string) ($b['initiales'] ?? '');
+    if (!preg_match('/^\p{Lu}\.( \p{Lu}\.)?$/u', $initiales)) return ['erreur' => 'initiales'];
+    $prenom = texte($b['prenom'] ?? null, 40);
+    $bon = (string) ($b['bon'] ?? '');
+    if ($bon !== '' && !preg_match('/^AR-\d{4}-\d{4,6}$/', $bon)) return ['erreur' => 'bon'];
+    $vente = (string) ($b['vente_le'] ?? '');
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $vente)) $vente = '';
+    $c = is_string($b['compte'] ?? null) && $b['compte'] !== '' ? lire_compte($b['compte']) : null;
+    if ($c && !empty($c['archive_le'])) $c = null;
+
+    $q = bd()->prepare('SELECT avis_le FROM espace_avis_liens WHERE client = ? AND avis_note IS NOT NULL ORDER BY avis_le DESC LIMIT 1');
+    $q->execute([$client]);
+    $deja = $q->fetchColumn();
+    if ($deja) return ['erreur' => 'deja', 'le' => (string) $deja];
+    $jeton = rtrim(strtr(base64_encode(random_bytes(24)), '+/', '-_'), '=');
+    $maintenant = iso();
+    $expire = iso(ms() + AVIS_LIEN_JOURS * 86400000);
+    transaction(function (PDO $bd) use ($jeton, $client, $c, $initiales, $prenom, $bon, $vente, $par, $maintenant, $expire) {
+
+        $bd->prepare('UPDATE espace_avis_liens SET expire_le = ? WHERE client = ? AND avis_note IS NULL AND expire_le > ?')->execute([$maintenant, $client, $maintenant]);
+        $bd->prepare('INSERT INTO espace_avis_liens (id, jeton, client, compte, initiales, prenom, bon, vente_le, langue, cree_le, cree_par, expire_le)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([uuid(), hash('sha256', $jeton), $client, $c ? $c['id'] : null, $initiales, $prenom, $bon, $vente ?: null, 'fr', $maintenant, $par, $expire]);
+    });
+
+    return ['url' => lien_page('fr', 'avis.html') . '#' . $jeton, 'expire_le' => $expire];
+}
+
+
+function noter_avis_lien(array $l, ?array $a): ?array
+{
+    bd()->prepare('UPDATE espace_avis_liens SET avis_note = ?, avis_plus = ?, avis_texte = ?, avis_public = ?, avis_le = ?, avis_affiche_le = NULL WHERE id = ?')
+        ->execute($a ? [$a['note'], implode(',', $a['plus']), $a['texte'], $a['public'] ? 1 : 0, iso(), $l['id']] : [null, null, null, null, null, $l['id']]);
+    return lire_lien_avis($l['id']);
+}
+
+
+
+function avis_public_lien(array $l, ?array $c): array
+{
+    $a = $l['avis'];
+    return ['initiales' => $l['initiales'], 'note' => $a['note'], 'plus' => $a['plus'],
+        'texte' => masquer_noms($a['texte'], $c ?? ['nom' => '', 'entreprise' => '', 'ville' => '', 'cp' => '']), 'mois' => substr((string) $a['le'], 0, 7)];
+}
+
+
+function gerer_avis_lien(string $id, string $action): ?array
+{
+    $l = lire_lien_avis($id);
+    if (!$l || !$l['avis']) return null;
+    if ($action === 'supprimer') return noter_avis_lien($l, null);
+    if ($action === 'afficher' && !$l['avis']['public']) return null;
+    bd()->prepare('UPDATE espace_avis_liens SET avis_affiche_le = ? WHERE id = ?')->execute([$action === 'afficher' ? iso() : null, $id]);
+    return lire_lien_avis($id);
+}
+
+
+function liens_avis_du_compte(string $compte): array
+{
+    $q = bd()->prepare('SELECT * FROM espace_avis_liens WHERE compte = ? ORDER BY cree_le DESC LIMIT 20');
+    $q->execute([$compte]);
+    $r = [];
+    foreach (array_map('lien_avis_depuis_ligne', $q->fetchAll()) as $l) {
+        if (!$l['avis'] && !lien_avis_ouvert($l)) continue;
+        $r[] = lien_avis_visible($l);
+    }
+    return $r;
+}
+
+function lien_avis_visible(array $l): array
+{
+    return ['id' => $l['id'], 'initiales' => $l['initiales'], 'bon' => $l['bon'], 'vente_le' => $l['vente_le'], 'cree_le' => $l['cree_le'],
+        'expire_le' => $l['expire_le'], 'avis' => $l['avis']];
 }
 
 
@@ -1369,6 +1527,8 @@ function archiver_compte(array $c): void
 
         $bd->prepare('UPDATE espace_envois SET avis_note = NULL, avis_plus = NULL, avis_texte = NULL, avis_public = NULL, avis_le = NULL, avis_affiche_le = NULL WHERE compte = ?')
             ->execute([$c['id']]);
+
+        $bd->prepare('DELETE FROM espace_avis_liens WHERE compte = ?')->execute([$c['id']]);
     });
 }
 
@@ -1379,6 +1539,7 @@ function effacer_compte(array $c): void
     transaction(function (PDO $bd) use ($c) {
         $bd->prepare('DELETE FROM site_mails WHERE envoi IN (SELECT id FROM espace_envois WHERE compte = ?)')->execute([$c['id']]);
         $bd->prepare('DELETE FROM espace_envois WHERE compte = ?')->execute([$c['id']]);
+        $bd->prepare('DELETE FROM espace_avis_liens WHERE compte = ?')->execute([$c['id']]);
         $bd->prepare('DELETE FROM espace_codes WHERE cle = ?')->execute([cle_code('espace', $c['email'])]);
         $bd->prepare('DELETE FROM espace_comptes WHERE id = ?')->execute([$c['id']]);
     });
@@ -1556,6 +1717,8 @@ function menage_du_jour(): void
         $partie('codes de connexion', 'effacer_vieux_codes');
         $partie('pages vues inventées', 'retirer_visites_inventees');
         $partie('étiquettes de plus de 90 jours', 'effacer_vieilles_etiquettes');
+
+        $partie('liens d\'avis passés', fn () => bd()->prepare('DELETE FROM espace_avis_liens WHERE avis_note IS NULL AND expire_le < ?')->execute([iso(ms() - 60 * 86400000)]));
         $partie('site', 'menage_site');
     });
 }

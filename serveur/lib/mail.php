@@ -755,7 +755,7 @@ function lien_avis(string $langue, string $reference): string
     return lien_page($langue, 'espace-client.html') . '#avis-' . rawurlencode($reference);
 }
 
-const AVIS_PLUS_FR = ['paiement' => 'paiement rapide', 'prix' => 'prix clair', 'pesee' => 'pesée transparente', 'reponse' => 'réponse rapide', 'simple' => 'envoi simple'];
+const AVIS_PLUS_FR = ['paiement' => 'paiement rapide', 'prix' => 'prix clair', 'pesee' => 'pesée transparente', 'reponse' => 'réponse rapide', 'simple' => 'envoi simple', 'contact' => 'échange agréable'];
 
 
 
@@ -769,12 +769,33 @@ function mail_avis(array $c, array $e): void
     $lignes = [$personne . ($c['ville'] !== '' ? ' (' . $c['ville'] . ')' : '') . ' a donné son avis sur sa vente ' . $e['reference'] . " : $etoiles (" . $avis['note'] . ' sur 5).'];
     if ($avis['plus']) $lignes[] = 'Ce qui lui a plu : ' . implode(', ', array_map(fn ($k) => AVIS_PLUS_FR[$k] ?? $k, $avis['plus'])) . '.';
     if ($avis['texte'] !== '') $lignes[] = 'Son mot : « ' . $avis['texte'] . ' »';
-    $lignes[] = $avis['public'] ? "Accord donné pour l'afficher sur le site, avec son prénom seulement (jamais son nom ni sa société). "
-        . "Rien ne s'affiche tout seul : ouvre la vente et appuie sur « Afficher sur le site »."
+    $lignes[] = $avis['public'] ? "Accord donné pour l'afficher sur le site, signé de ses initiales seulement (« " . initiales_de((string) $c['prenom'], (string) $c['nom'])
+        . " » : jamais son nom ni sa société). Rien ne s'affiche tout seul : ouvre la vente et appuie sur « Afficher sur le site »."
         : "Pas d'accord pour l'afficher : cet avis est pour toi seul.";
     $lien = adresse_site() . '/gestion/#' . $e['reference'];
     $html = implode('', array_map(fn ($l) => '<p style="margin:0 0 10px">' . echapper($l) . '</p>', $lignes)) . bouton_mail('Voir la vente', $lien);
     envoyer_mail($a, '⭐ Avis ' . $avis['note'] . '/5 : ' . $personne . ' (' . $e['reference'] . ')', mail_cadre('fr', $html), implode("\n\n", [...$lignes, "Voir la vente : $lien"]));
+}
+
+
+
+
+function mail_avis_lien(array $l, ?array $c): void
+{
+    $a = (string) reglage('mail_admin', '');
+    $avis = $l['avis'] ?? null;
+    if ($a === '' || !$avis) return;
+    $personne = $c ? trim($c['prenom'] . ' ' . majuscules($c['nom'])) : trim($l['prenom'] . ' (' . $l['initiales'] . ')');
+    $etoiles = str_repeat('★', (int) $avis['note']) . str_repeat('☆', 5 - (int) $avis['note']);
+    $lignes = [$personne . ' a donné son avis' . ($l['bon'] !== '' ? ' sur sa vente du bon ' . $l['bon'] : '') . " : $etoiles (" . $avis['note'] . ' sur 5).'];
+    if ($avis['plus']) $lignes[] = 'Ce qui lui a plu : ' . implode(', ', array_map(fn ($k) => AVIS_PLUS_FR[$k] ?? $k, $avis['plus'])) . '.';
+    if ($avis['texte'] !== '') $lignes[] = 'Son mot : « ' . $avis['texte'] . ' »';
+    $lignes[] = 'Accord donné pour l\'afficher sur le site, signé « ' . $l['initiales'] . ' » seulement. Rien ne s\'affiche tout seul : dans ta gestion, '
+        . 'sur « Aujourd\'hui », appuie sur « Afficher sur le site » sous son avis.';
+    $lien = adresse_site() . '/gestion/';
+    $html = implode('', array_map(fn ($x) => '<p style="margin:0 0 10px">' . echapper($x) . '</p>', $lignes)) . bouton_mail('Ouvrir ma gestion', $lien);
+    envoyer_mail($a, '⭐ Avis ' . $avis['note'] . '/5 : ' . $personne . ($l['bon'] !== '' ? ' (' . $l['bon'] . ')' : ''), mail_cadre('fr', $html),
+        implode("\n\n", [...$lignes, "Ouvrir ma gestion : $lien"]));
 }
 
 

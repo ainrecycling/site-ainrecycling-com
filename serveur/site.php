@@ -37,6 +37,37 @@ try {
             repondre(avis_publics());
 
 
+
+
+
+        case 'POST avis-lien/lire':
+            origine_refusee();
+            if (!sous_la_limite('avl:' . empreinte_ip(), 120)) refus('trop', 429);
+            $b = corps_json() ?? [];
+            $l = lien_avis_par_jeton((string) ($b['j'] ?? ''));
+            if (!$l) refus('lien', 404);
+            if (!$l['avis'] && !lien_avis_ouvert($l)) refus('expire', 410);
+            repondre(['initiales' => $l['initiales'], 'prenom' => $l['prenom'], 'donne' => (bool) $l['avis'], 'compte' => (bool) $l['compte']]);
+
+        case 'POST avis-lien':
+            origine_refusee();
+            if (!sous_la_limite('avl:' . empreinte_ip(), 120)) refus('trop', 429);
+            $b = corps_json();
+            if (!$b) refus('illisible');
+            $l = lien_avis_par_jeton((string) ($b['j'] ?? ''));
+            if (!$l) refus('lien', 404);
+            if ($l['avis']) refus('deja', 409);
+            if (!lien_avis_ouvert($l)) refus('expire', 410);
+            if (($b['public'] ?? false) !== true) refus('accord');
+            $a = lire_avis($b);
+            if (!$a) refus('note');
+            $n = noter_avis_lien($l, $a);
+            if (!$n) refus('lien', 404);
+            $c = $n['compte'] ? lire_compte($n['compte']) : null;
+            if (!$c || !est_test($c)) apres_reponse(fn () => mail_avis_lien($n, $c));
+            repondre(['ok' => true, 'compte' => (bool) $n['compte']]);
+
+
         case 'POST contact':
             origine_refusee();
             recevoir_contact();

@@ -7,7 +7,7 @@ declare(strict_types=1);
 
 
 
-const SCHEMA_VERSION = 13;
+const SCHEMA_VERSION = 14;
 
 
 function prive(): string
@@ -232,6 +232,24 @@ function migrer(PDO $bd): void
     if (!$mysql) {
         $bd->exec('CREATE INDEX IF NOT EXISTS espace_etiquettes_envoi ON espace_etiquettes (envoi)');
         $bd->exec('CREATE INDEX IF NOT EXISTS espace_etiquettes_commande ON espace_etiquettes (commande)');
+    }
+
+
+
+
+
+
+    $bd->exec("CREATE TABLE IF NOT EXISTS espace_avis_liens (
+        id VARCHAR(36) NOT NULL PRIMARY KEY, jeton CHAR(64) NOT NULL UNIQUE, client VARCHAR(36) NOT NULL, compte VARCHAR(36) NULL,
+        initiales VARCHAR(12) NOT NULL, prenom VARCHAR(40) NOT NULL DEFAULT '', bon VARCHAR(20) NOT NULL DEFAULT '', vente_le VARCHAR(10) NULL,
+        langue VARCHAR(2) NOT NULL DEFAULT 'fr', cree_le VARCHAR(30) NOT NULL, cree_par VARCHAR(60) NOT NULL DEFAULT '', expire_le VARCHAR(30) NOT NULL,
+        avis_note INTEGER NULL, avis_plus VARCHAR(120) NULL, avis_texte TEXT NULL, avis_public INTEGER NULL, avis_le VARCHAR(30) NULL,
+        avis_affiche_le VARCHAR(30) NULL"
+        . ($mysql ? ', INDEX espace_avis_liens_client (client), INDEX espace_avis_liens_compte (compte)' : '') . "
+    )$fin");
+    if (!$mysql) {
+        $bd->exec('CREATE INDEX IF NOT EXISTS espace_avis_liens_client ON espace_avis_liens (client)');
+        $bd->exec('CREATE INDEX IF NOT EXISTS espace_avis_liens_compte ON espace_avis_liens (compte)');
     }
     @file_put_contents($drapeau, gmdate('c'));
 }

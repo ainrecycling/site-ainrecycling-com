@@ -63,6 +63,16 @@ try {
             repondre(['ok' => true]);
 
 
+
+
+        case 'POST avis-lien':
+            $b = corps_json() ?? [];
+            if (!sous_la_limite('avis-liens-jour', AVIS_LIENS_PAR_JOUR)) refus('trop', 429);
+            $r = creer_lien_avis($b, texte($b['par'] ?? 'appli', 40) ?: 'appli');
+            if (isset($r['erreur'])) repondre(['erreur' => $r['erreur'], 'le' => $r['le'] ?? null], $r['erreur'] === 'deja' ? 409 : 400);
+            repondre($r);
+
+
         case 'GET piece':
             $c = lire_compte((string) ($_GET['compte'] ?? ''));
             $face = (string) ($_GET['face'] ?? '');

@@ -380,11 +380,17 @@ try {
 
 
 
+
         case 'POST avis':
             origine_refusee();
             exiger_admin();
             $b = corps_json() ?? [];
             $action = (string) ($b['action'] ?? '');
+            if (isset($b['lien'])) {
+                if (!in_array($action, ['afficher', 'retirer', 'supprimer'], true)) refus('action');
+                if (!gerer_avis_lien((string) $b['lien'], $action)) refus('introuvable', 404);
+                repondre(['avis' => avis_pour_malik()]);
+            }
             if (!in_array($action, ['afficher', 'retirer'], true)) refus('action');
             if (!afficher_avis((string) ($b['envoi'] ?? ''), $action === 'afficher')) refus('introuvable', 404);
             repondre(['avis' => avis_pour_malik()]);

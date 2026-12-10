@@ -153,6 +153,8 @@ function preparer_sauvegarde(string $par, string $dossier): array
             'cree_le' => $l['cree_le'], 'sujet' => $l['sujet'], 'texte' => $l['texte'], 'retour' => $l['retour'], 'repondu_le' => $l['repondu_le'] ?: null,
             'connu' => $l['connu'] ?? null, 'langue' => $l['langue'] ?? null, 'photos' => count((array) json_decode((string) $l['photos'], true))])));
         $nMails = $liste('mails', fn (callable $ajouter) => parcourir_par_paquets('id, envoi, le, objet', 'site_mails', ['le', 'id'], $ajouter));
+
+        $liste('avis_liens', fn (callable $ajouter) => parcourir_par_paquets('*', 'espace_avis_liens', ['cree_le', 'id'], fn (array $l) => $ajouter(lien_avis_depuis_ligne($l))));
         ecrire_morceau($h, "\n}");
         if (!fflush($h)) throw new RuntimeException('sauvegarde : écriture impossible (disque plein ?)');
     } finally {
