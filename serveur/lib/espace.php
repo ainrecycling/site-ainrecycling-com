@@ -1183,6 +1183,7 @@ function avis_pour_malik(): array
 
 
 
+
 const AVIS_LIEN_JOURS = 30, AVIS_LIENS_PAR_JOUR = 80;
 
 function lien_avis_depuis_ligne(array $l): array
@@ -1234,8 +1235,10 @@ function creer_lien_avis(array $b, string $par): array
     $c = is_string($b['compte'] ?? null) && $b['compte'] !== '' ? lire_compte($b['compte']) : null;
     if ($c && !empty($c['archive_le'])) $c = null;
 
-    $q = bd()->prepare('SELECT avis_le FROM espace_avis_liens WHERE client = ? AND avis_note IS NOT NULL ORDER BY avis_le DESC LIMIT 1');
-    $q->execute([$client]);
+
+
+    $q = bd()->prepare('SELECT avis_le FROM espace_avis_liens WHERE client = ? AND bon = ? AND avis_note IS NOT NULL ORDER BY avis_le DESC LIMIT 1');
+    $q->execute([$client, $bon]);
     $deja = $q->fetchColumn();
     if ($deja) return ['erreur' => 'deja', 'le' => (string) $deja];
     $jeton = rtrim(strtr(base64_encode(random_bytes(24)), '+/', '-_'), '=');
@@ -1243,7 +1246,8 @@ function creer_lien_avis(array $b, string $par): array
     $expire = iso(ms() + AVIS_LIEN_JOURS * 86400000);
     transaction(function (PDO $bd) use ($jeton, $client, $c, $initiales, $prenom, $bon, $vente, $par, $maintenant, $expire) {
 
-        $bd->prepare('UPDATE espace_avis_liens SET expire_le = ? WHERE client = ? AND avis_note IS NULL AND expire_le > ?')->execute([$maintenant, $client, $maintenant]);
+
+        $bd->prepare('UPDATE espace_avis_liens SET expire_le = ? WHERE client = ? AND bon = ? AND avis_note IS NULL AND expire_le > ?')->execute([$maintenant, $client, $bon, $maintenant]);
         $bd->prepare('INSERT INTO espace_avis_liens (id, jeton, client, compte, initiales, prenom, bon, vente_le, langue, cree_le, cree_par, expire_le)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
             ->execute([uuid(), hash('sha256', $jeton), $client, $c ? $c['id'] : null, $initiales, $prenom, $bon, $vente ?: null, 'fr', $maintenant, $par, $expire]);
