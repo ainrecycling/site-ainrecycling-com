@@ -1117,7 +1117,8 @@ function tous_les_avis(int $max): array
     foreach (array_map('envoi_depuis_ligne', $q->fetchAll()) as $e) {
         $c = $compte($e['compte']);
         if (!$c || est_test($c) || !$e['avis']) continue;
-        $r[] = ['le' => (string) $e['avis']['le'], 'avis' => $e['avis'], 'public' => avis_public($c, $e), 'affichable' => avis_affichable($c, $e),
+        $r[] = ['le' => (string) $e['avis']['le'], 'vente' => (string) ($e['bon_le'] ?? $e['pese_le'] ?? $e['paye_le'] ?? $e['recu_le'] ?? $e['avis']['le']),
+            'avis' => $e['avis'], 'public' => avis_public($c, $e), 'affichable' => avis_affichable($c, $e),
             'gestion' => $e['avis'] + ['envoi' => $e['id'], 'reference' => $e['reference'], 'prenom' => $c['prenom'], 'nom' => $c['nom'], 'ville' => $c['ville'],
                 'apercu' => avis_public($c, $e)]];
     }
@@ -1126,7 +1127,8 @@ function tous_les_avis(int $max): array
         $c = $compte($l['compte']);
         if (!$l['avis'] || ($l['compte'] && (!$c || est_test($c) || !empty($c['archive_le'])))) continue;
         $pub = avis_public_lien($l, $c);
-        $r[] = ['le' => (string) $l['avis']['le'], 'avis' => $l['avis'], 'public' => $pub, 'affichable' => (bool) ($l['avis']['public'] && $l['avis']['affiche_le']),
+        $r[] = ['le' => (string) $l['avis']['le'], 'vente' => (string) ($l['vente_le'] ?? $l['avis']['le']),
+            'avis' => $l['avis'], 'public' => $pub, 'affichable' => (bool) ($l['avis']['public'] && $l['avis']['affiche_le']),
             'gestion' => $l['avis'] + ['lien' => $l['id'], 'reference' => $l['bon'], 'prenom' => $c ? $c['prenom'] : $l['prenom'], 'nom' => $c ? $c['nom'] : '',
                 'ville' => $c ? $c['ville'] : '', 'initiales' => $l['initiales'], 'compte' => (bool) $c, 'vente_le' => $l['vente_le'], 'apercu' => $pub]];
     }
@@ -1140,12 +1142,16 @@ function tous_les_avis(int $max): array
 function avis_publics(): array
 {
     $n = $somme = 0;
-    $liste = [];
+    $affichables = [];
     foreach (tous_les_avis(500) as $x) {
         $n++;
         $somme += $x['avis']['note'];
-        if (count($liste) < AVIS_AFFICHES && $x['affichable']) $liste[] = $x['public'];
+        if ($x['affichable']) $affichables[] = $x;
     }
+
+
+    usort($affichables, fn ($a, $b) => strcmp(substr($b['vente'], 0, 10), substr($a['vente'], 0, 10)) ?: strcmp($b['le'], $a['le']));
+    $liste = array_map(fn ($x) => $x['public'], array_slice($affichables, 0, AVIS_AFFICHES));
     return ['n' => $n, 'moyenne' => $n ? round($somme / $n, 1) : null, 'avis' => $liste];
 }
 
