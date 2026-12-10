@@ -1,2 +1,14 @@
 .vercel
 .env*
+
+# Ajouté le 03/12/2026 à la création de la sauvegarde du site
+# Clés et jetons (jamais dans une sauvegarde)
+outils/ovh/cle-appli.txt
+outils/ovh/jeton-installation.txt
+outils/ovh/prive-essai/
+# Dépôts de publication (ils ont leur propre historique)
+outils/ovh/depot/
+outils/ovh/depot-public/
+# Anciennes copies zippées du site (déjà des sauvegardes, 334 Mo)
+outils/sauvegardes/
+outils/ovh/installation/lib/installation-jeton.php
