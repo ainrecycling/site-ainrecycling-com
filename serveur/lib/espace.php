@@ -1096,7 +1096,10 @@ function avis_public(array $c, array $e): array
 {
     $a = $e['avis'];
     return ['initiales' => initiales_de((string) $c['prenom'], (string) $c['nom']), 'note' => $a['note'], 'plus' => $a['plus'],
-        'texte' => masquer_noms($a['texte'], $c), 'mois' => substr((string) $a['le'], 0, 7)];
+        'texte' => masquer_noms($a['texte'], $c), 'mois' => substr((string) $a['le'], 0, 7),
+
+
+        'vente' => substr((string) ($e['bon_le'] ?? $e['pese_le'] ?? $e['paye_le'] ?? $e['recu_le'] ?? ''), 0, 7) ?: null];
 }
 
 
@@ -1263,7 +1266,8 @@ function avis_public_lien(array $l, ?array $c): array
 {
     $a = $l['avis'];
     return ['initiales' => $l['initiales'], 'note' => $a['note'], 'plus' => $a['plus'],
-        'texte' => masquer_noms($a['texte'], $c ?? ['nom' => '', 'entreprise' => '', 'ville' => '', 'cp' => '']), 'mois' => substr((string) $a['le'], 0, 7)];
+        'texte' => masquer_noms($a['texte'], $c ?? ['nom' => '', 'entreprise' => '', 'ville' => '', 'cp' => '']), 'mois' => substr((string) $a['le'], 0, 7),
+        'vente' => $l['vente_le'] ? substr((string) $l['vente_le'], 0, 7) : null];
 }
 
 
