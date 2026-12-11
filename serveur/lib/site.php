@@ -22,7 +22,9 @@ const ALERTES_PAR_JOUR = 40, ALERTES_PAR_PASSAGE = 8, CONFIRMATIONS_PAR_JOUR = 5
 
 
 const CONFIRMATIONS_PAR_APPAREIL = 2;
-const TYPES_ANNONCE = ['conges', 'fermeture', 'tournee'];
+
+
+const TYPES_ANNONCE = ['conges', 'fermeture', 'tournee', 'fetes'];
 
 
 function jour_paris(?int $ms = null): string
