@@ -374,6 +374,28 @@ try {
             servir_image($octets);
 
 
+
+        case 'POST assistant':
+            origine_refusee();
+            $email = exiger_admin();
+            $b = corps_json() ?? [];
+
+            $actif = $b['actif'] ?? null;
+            $invitation = $b['invitation'] ?? null;
+            if (($actif !== null && !is_bool($actif)) || ($invitation !== null && !is_bool($invitation)) || ($actif === null && $invitation === null)) refus('illisible');
+            ecrire_reglage_site('assistant', ['actif' => $actif ?? assistant_actif(), 'invitation' => $invitation ?? assistant_invitation(), 'le' => iso()], $email);
+            repondre(assistant_resume(plus_jours(jour_paris(), -29)));
+
+
+        case 'POST assistant/questions':
+            origine_refusee();
+            exiger_admin();
+            $b = corps_json() ?? [];
+            if (($b['tout'] ?? null) === true) bd()->exec('DELETE FROM site_assistant_questions');
+            elseif (is_string($b['id'] ?? null) && $b['id'] !== '') bd()->prepare('DELETE FROM site_assistant_questions WHERE id = ?')->execute([$b['id']]);
+            else refus('illisible');
+            repondre(assistant_resume(plus_jours(jour_paris(), -29)));
+
         case 'GET visites':
             exiger_admin();
             repondre(visites_detail());

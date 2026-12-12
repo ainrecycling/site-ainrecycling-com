@@ -201,6 +201,19 @@
 </div>
 <div class="connus-droite" data-connus-liste></div>
 </div>
+<div class="carte haut assistant-carte" data-assistant hidden>
+<h2>Assistant du site</h2>
+<p class="petit">Le petit robot en bas à droite du site : des réponses en boutons, écrites d'avance, sans IA. Chiffres des 30 derniers jours.</p>
+<label class="case" for="assistant-actif"><input type="checkbox" id="assistant-actif"><span><b>Assistant en marche</b><br>Arrêté, le bouton WhatsApp rond revient à sa place sur le site.</span></label>
+<label class="case" for="assistant-invitation"><input type="checkbox" id="assistant-invitation"><span><b>Petite invitation</b><br>« Une question sur le prix ? Je vous réponds tout de suite. », une fois, au bout de 25 secondes, sur l'accueil et les pages de vente.</span></label>
+<p class="assistant-resume" data-assistant-resume aria-live="polite"></p>
+<h3 class="petit">Questions cliquées</h3>
+<div data-assistant-barres></div>
+<h3 class="petit assistant-q-titre">Questions pas comprises <span data-assistant-q-nb></span></h3>
+<p class="petit">Ce que les visiteurs ont écrit et que le robot n'a pas compris, gardé 90 jours (numéros et e-mails effacés). « Copier la liste », puis colle-la à Claude : il apprendra au robot à y répondre.</p>
+<ul class="assistant-questions" data-assistant-questions></ul>
+<div class="assistant-q-actions" data-assistant-q-actions></div>
+</div>
 </section>
 <section data-vue="reglages" hidden>
 <h1>Réglages</h1>

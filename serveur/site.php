@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 
 
+
 require __DIR__ . '/lib/espace.php';
 
 $chemin = trim((string) ($_GET['chemin'] ?? ''), '/');
@@ -71,6 +72,21 @@ try {
         case 'POST contact':
             origine_refusee();
             recevoir_contact();
+
+
+
+        case 'POST assistant':
+            origine_refusee();
+            $b = corps_json() ?? [];
+            if (!est_robot()) compter_assistant((string) ($b['e'] ?? ''));
+            repondre(['ok' => true]);
+
+
+        case 'POST assistant/question':
+            origine_refusee();
+            $b = corps_json() ?? [];
+            if (!est_robot()) garder_question_assistant($b);
+            repondre(['ok' => true]);
 
         case 'POST alerte':
             origine_refusee();

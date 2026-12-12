@@ -263,6 +263,8 @@ function infos_publiques(): array
         'aujourdhui' => $auj,
         'annonces' => array_map(fn ($a) => ['type' => $a['type'], 'debut' => $a['debut'], 'fin' => $a['fin'], 'villes' => $a['villes'] ?? '', 'tot' => !empty($a['tot'])], array_slice(annonces_actives(), 0, 4)),
         'google' => !empty((reglage_site('google') ?? [])['client_id']),
+        'assistant' => assistant_actif(),
+        'assistant_invitation' => assistant_invitation(),
     ];
 }
 
@@ -858,7 +860,7 @@ function retirer_visites_inventees(): void
     }
     if (!in_array('/', $vraies, true)) throw new RuntimeException('pages du site introuvables');
     $bd = bd();
-    $sql = 'DELETE FROM site_visites WHERE page <> ? AND page NOT IN (' . implode(', ', array_fill(0, count($vraies), '?')) . ')';
+    $sql = 'DELETE FROM site_visites WHERE page <> ? AND page <> \'(assistant)\' AND page NOT IN (' . implode(', ', array_fill(0, count($vraies), '?')) . ')';
     $n = 0;
     if (est_sqlite($bd)) {
         $q = $bd->prepare($sql);
@@ -912,12 +914,12 @@ function sommes_visites(string $sql, array $params): array
 function visites_du_mois(string $mois): array
 {
     $p = [$mois . '-%'];
-    $q = bd()->prepare("SELECT COALESCE(SUM(n), 0) FROM site_visites WHERE jour LIKE ? AND page <> '(visiteurs)'");
+    $q = bd()->prepare("SELECT COALESCE(SUM(n), 0) FROM site_visites WHERE jour LIKE ? AND page NOT IN ('(visiteurs)', '(assistant)')");
     $q->execute($p);
     $total = (int) $q->fetchColumn();
-    $pages = sommes_visites("SELECT page, SUM(n) AS total FROM site_visites WHERE jour LIKE ? AND page <> '(visiteurs)' GROUP BY page ORDER BY total DESC, page LIMIT 8", $p);
+    $pages = sommes_visites("SELECT page, SUM(n) AS total FROM site_visites WHERE jour LIKE ? AND page NOT IN ('(visiteurs)', '(assistant)') GROUP BY page ORDER BY total DESC, page LIMIT 8", $p);
     $sources = [];
-    foreach (sommes_visites("SELECT source, SUM(n) AS total FROM site_visites WHERE jour LIKE ? AND page <> '(visiteurs)' GROUP BY source ORDER BY total DESC, source", $p) as $s => $n) {
+    foreach (sommes_visites("SELECT source, SUM(n) AS total FROM site_visites WHERE jour LIKE ? AND page NOT IN ('(visiteurs)', '(assistant)') GROUP BY source ORDER BY total DESC, source", $p) as $s => $n) {
         $sources[$s === 'interne' ? 'dans le site' : $s] = $n;
     }
     return ['mois' => $mois, 'total' => $total, 'pages' => $pages, 'sources' => $sources];
@@ -932,7 +934,7 @@ function mois_avant(string $mois, int $n = 1): string
 function visites_resume(): array
 {
     $mois = substr(jour_paris(), 0, 7);
-    $q = bd()->prepare("SELECT jour, SUM(n) AS n FROM site_visites WHERE jour >= ? AND source <> 'interne' AND page <> '(visiteurs)' GROUP BY jour ORDER BY jour");
+    $q = bd()->prepare("SELECT jour, SUM(n) AS n FROM site_visites WHERE jour >= ? AND source <> 'interne' AND page NOT IN ('(visiteurs)', '(assistant)') GROUP BY jour ORDER BY jour");
     $q->execute([plus_jours(jour_paris(), -29)]);
     $jours = [];
     foreach ($q->fetchAll() as $l) $jours[$l['jour']] = (int) $l['n'];
@@ -978,11 +980,11 @@ function visites_detail(): array
 
 
     $p = [$depuis];
-    foreach (sommes_visites("SELECT jour, SUM(n) FROM site_visites WHERE jour >= ? AND page <> '(visiteurs)' GROUP BY jour", $p) as $j => $n) {
+    foreach (sommes_visites("SELECT jour, SUM(n) FROM site_visites WHERE jour >= ? AND page NOT IN ('(visiteurs)', '(assistant)') GROUP BY jour", $p) as $j => $n) {
         if (isset($jours[$j])) $jours[$j] += $n;
     }
-    $pages = sommes_visites("SELECT page, SUM(n) AS total FROM site_visites WHERE jour >= ? AND page <> '(visiteurs)' GROUP BY page ORDER BY total DESC, page LIMIT 8", $p);
-    $sources = sommes_visites("SELECT source, SUM(n) AS total FROM site_visites WHERE jour >= ? AND page <> '(visiteurs)' AND source <> 'interne'
+    $pages = sommes_visites("SELECT page, SUM(n) AS total FROM site_visites WHERE jour >= ? AND page NOT IN ('(visiteurs)', '(assistant)') GROUP BY page ORDER BY total DESC, page LIMIT 8", $p);
+    $sources = sommes_visites("SELECT source, SUM(n) AS total FROM site_visites WHERE jour >= ? AND page NOT IN ('(visiteurs)', '(assistant)') AND source <> 'interne'
         GROUP BY source ORDER BY total DESC, source LIMIT 8", $p);
     $visiteurs = ['nouveau' => 0, 'revenu' => 0];
     foreach (sommes_visites("SELECT source, SUM(n) FROM site_visites WHERE jour >= ? AND page = '(visiteurs)' GROUP BY source", $p) as $s => $n) {
@@ -999,7 +1001,85 @@ function visites_detail(): array
         $connus = null;
     }
     return ['jours' => $jours, 'total' => array_sum($jours), 'pages' => array_slice($pages, 0, 8, true),
-        'sources' => array_slice($sources, 0, 8, true), 'visiteurs' => $visiteurs, 'connus' => $connus];
+        'sources' => array_slice($sources, 0, 8, true), 'visiteurs' => $visiteurs, 'connus' => $connus, 'assistant' => assistant_resume($depuis)];
+}
+
+
+
+
+
+
+const ASSISTANT_EVENEMENTS = ['ouvert', 'prix', 'envoi', 'matiere', 'paiement', 'depot', 'autre', 'estimer', 'estimer-fini',
+    'message', 'whatsapp', 'etiquette', 'ecrit', 'incompris', 'delais', 'pro', 'etranger', 'contact', 'humain', 'papiers', 'photo',
+    'vendre', 'compte', 'confiance', 'pesee', 'pourquoi', 'suite', 'encore', 'ailleurs', 'langue', 'especes', 'collecte', 'lieu', 'suivi', 'guide', 'bug', 'probleme', 'signalement',
+
+    'insulte', 'causette', 'langues', 'rappel', 'alerte', 'autres', 'surEtude', 'neuf', 'outillage', 'recyclage', 'reconnaitre', 'poidsNet', 'dechets', 'mineur', 'invitation'];
+
+function assistant_actif(): bool
+{
+    return (bool) ((reglage_site('assistant') ?? [])['actif'] ?? true);
+}
+
+
+function assistant_invitation(): bool
+{
+    return (bool) ((reglage_site('assistant') ?? [])['invitation'] ?? true);
+}
+
+
+
+function compter_assistant(string $evenement): void
+{
+    if (!in_array($evenement, ASSISTANT_EVENEMENTS, true)) refus('evenement');
+    if (!sous_la_limite('assistant:' . empreinte_ip(), 150)) return;
+    compter_visite('(assistant)', $evenement);
+}
+
+
+
+function masquer_coordonnees(string $t): string
+{
+    $t = (string) preg_replace('/[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}/iu', '[e-mail]', $t);
+    $t = (string) preg_replace('/\b[a-z]{2}\d{2}(?:[\s-]?[a-z0-9]{4}){3,7}(?:[\s-]?[a-z0-9]{1,4})?\b/iu', '[n°]', $t);
+    return (string) preg_replace('/\+?\d(?:[\s.-]?\d){7,}/u', '[n°]', $t);
+}
+
+
+
+
+function garder_question_assistant(array $b): void
+{
+    $t = trim((string) preg_replace('/\s+/u', ' ', (string) ($b['q'] ?? '')));
+    if ($t === '' || !assistant_actif()) return;
+    $t = mb_substr(masquer_coordonnees(mb_substr($t, 0, 400)), 0, 200);
+    $page = (string) ($b['page'] ?? '');
+    if (!preg_match('#^/[a-z0-9/._-]{0,118}$#i', $page)) $page = '';
+    $avant = (string) ($b['avant'] ?? '');
+    if (!preg_match('/^[a-z]{0,20}$/i', $avant)) $avant = '';
+    if (!sous_la_limite('assistant-q:' . empreinte_ip(), 30) || !sous_la_limite('assistant-q', 1000)) return;
+    bd()->prepare('INSERT INTO site_assistant_questions (id, le, texte, langue, page, avant) VALUES (?, ?, ?, ?, ?, ?)')
+        ->execute([uuid(), iso(), $t, langue_de($b['langue'] ?? null), $page, $avant]);
+}
+
+
+function questions_assistant(): array
+{
+    $l = bd()->query('SELECT id, le, texte, langue, page, avant FROM site_assistant_questions ORDER BY le DESC, id LIMIT 300')->fetchAll();
+    $n = (int) bd()->query('SELECT COUNT(*) FROM site_assistant_questions')->fetchColumn();
+    return ['liste' => array_map(fn ($q) => ['id' => $q['id'], 'le' => $q['le'], 'texte' => $q['texte'], 'langue' => $q['langue'],
+        'page' => $q['page'], 'avant' => $q['avant']], $l), 'total' => $n];
+}
+
+
+function assistant_resume(string $depuis): array
+{
+    $clics = array_fill_keys(ASSISTANT_EVENEMENTS, 0);
+    foreach (sommes_visites("SELECT source, SUM(n) FROM site_visites WHERE jour >= ? AND page = '(assistant)' GROUP BY source", [$depuis]) as $s => $n) {
+        if (isset($clics[$s])) $clics[$s] = $n;
+    }
+    $r = reglage_site('assistant') ?? [];
+    return ['actif' => assistant_actif(), 'invitation' => assistant_invitation(), 'depuis' => $r['le'] ?? null, 'clics' => $clics,
+        'questions' => questions_assistant()];
 }
 
 function menage_site(): void
@@ -1013,6 +1093,8 @@ function menage_site(): void
     bd()->prepare('DELETE FROM site_alertes WHERE confirme_le IS NULL AND cree_le < ?')->execute([iso(ms() - 7 * 86400000)]);
     bd()->prepare('DELETE FROM site_alertes WHERE confirme_le IS NOT NULL AND confirme_le < ?')->execute([iso(ms() - (int) (3 * 365.25 * 86400000))]);
     bd()->prepare('DELETE FROM site_visites WHERE jour < ?')->execute([mois_avant(substr(jour_paris(), 0, 7), 25) . '-01']);
+
+    bd()->prepare('DELETE FROM site_assistant_questions WHERE le < ?')->execute([iso(ms() - 90 * 86400000)]);
 
 
     $n = nettoyer_tmp();

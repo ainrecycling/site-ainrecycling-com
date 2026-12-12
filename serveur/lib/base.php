@@ -7,7 +7,7 @@ declare(strict_types=1);
 
 
 
-const SCHEMA_VERSION = 14;
+const SCHEMA_VERSION = 15;
 
 
 function prive(): string
@@ -251,6 +251,13 @@ function migrer(PDO $bd): void
         $bd->exec('CREATE INDEX IF NOT EXISTS espace_avis_liens_client ON espace_avis_liens (client)');
         $bd->exec('CREATE INDEX IF NOT EXISTS espace_avis_liens_compte ON espace_avis_liens (compte)');
     }
+
+
+
+    $bd->exec("CREATE TABLE IF NOT EXISTS site_assistant_questions (
+        id VARCHAR(36) NOT NULL PRIMARY KEY, le VARCHAR(30) NOT NULL, texte VARCHAR(255) NOT NULL,
+        langue VARCHAR(2) NOT NULL DEFAULT 'fr', page VARCHAR(120) NOT NULL DEFAULT '', avant VARCHAR(20) NOT NULL DEFAULT ''
+    )$fin");
     @file_put_contents($drapeau, gmdate('c'));
 }
 
